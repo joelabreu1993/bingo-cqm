@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bingo CQM — Controle de Qualidade Microbiológico</title>
+  <style>
+    :root {
+      --primary: #1e3a8a;
+      --accent: #0d9488;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --warn: #d97706;
+      --win: #16a34a;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .container { max-width: 1040px; margin: 0 auto; }
+    .card { background: var(--card); border-radius: 12px; padding: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.06); margin-bottom: 16px; }
+    h2, h3 { margin-top: 0; color: var(--primary); }
+    button {
+      background: var(--primary); color: #fff; border: none; padding: 11px 16px;
+      border-radius: 8px; font-size: 0.98rem; font-weight: 600; cursor: pointer;
+    }
+    button:hover { opacity: 0.92; }
+    button.secondary { background: #0d9488; }
+    button.danger { background: #dc2626; }
+    input[type="text"] {
+      width: 100%; padding: 12px; border: 2px solid #cbd5e1; border-radius: 8px;
+      font-size: 1rem; margin-bottom: 12px;
+    }
+    .bingo-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px;
+    }
+    .cell {
+      background: #f8fafc; border: 2px solid #cbd5e1; border-radius: 10px;
+      min-height: 120px; padding: 8px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center;
+      font-weight: 600; font-size: 0.85rem; cursor: pointer; position: relative;
+    }
+    .cell.marked {
+      background: var(--accent); color: #fff; border-color: #0f766e;
+    }
+    .cell img {
+      max-width: 100%; max-height: 82px; object-fit: contain; border-radius: 6px; background: #fff;
+    }
+    .cell-caption { font-size: 0.72rem; margin-top: 4px; }
+    .zoom-btn {
+      position: absolute; top: 5px; right: 5px; background: rgba(15,23,42,0.78);
+      color: #fff; border-radius: 6px; padding: 2px 6px; font-size: 0.72rem;
+    }
+    .question-box {
+      background: #eff6ff; border-left: 6px solid var(--primary); padding: 18px;
+      border-radius: 8px; font-size: 1.15rem; font-weight: 600; margin: 14px 0;
+    }
+    .question-box img {
+      max-width: 100%; max-height: 260px; object-fit: contain; border-radius: 8px;
+      background: #fff; padding: 6px; margin-top: 10px; cursor: zoom-in; border: 1px solid #cbd5e1;
+    }
+    .student-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px; border-bottom: 1px solid #e2e8f0; gap: 12px; flex-wrap: wrap;
+    }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 0.85rem; font-weight: 700; }
+    .badge-win { background: #dcfce7; color: var(--win); }
+    .badge-1 { background: #fef3c7; color: var(--warn); }
+    .badge-normal { background: #e2e8f0; color: #334155; }
+    .missing-list { font-size: 0.84rem; color: #475569; margin-top: 4px; }
+    .missing-thumb {
+      width: 30px; height: 30px; object-fit: contain; vertical-align: middle;
+      border-radius: 4px; background: #fff; border: 1px solid #cbd5e1; margin-right: 4px;
+    }
+    .hidden { display: none; }
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #1e293b; color: #fff; padding: 10px 20px; border-radius: 8px;
+      font-weight: 500; z-index: 999;
+    }
+    .modal {
+      position: fixed; inset: 0; background: rgba(15,23,42,0.85);
+      display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000;
+    }
+    .modal-content {
+      background: #fff; border-radius: 12px; max-width: 92vw; max-height: 90vh;
+      padding: 14px; text-align: center; overflow: auto;
+    }
+    .modal-content img { max-width: 100%; max-height: 75vh; object-fit: contain; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- TELA DO ALUNO -->
+    <div id="student-view" class="hidden">
+      <div id="login-box" class="card">
+        <h2>Bingo CQM — Entrar na Sala</h2>
+        <p id="vagas-info" style="color:#475569;">Capacidade: até 40 alunos.</p>
+        <input type="text" id="student-name" placeholder="Digite seu nome completo" />
+        <button id="btn-entrar">Gerar Minha Cartela</button>
+      </div>
+
+      <div id="board-box" class="card hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <h3 id="display-student-name" style="margin:0;"></h3>
+          <span id="student-status" class="badge badge-normal">Faltam 9</span>
+        </div>
+        <div id="student-question-banner" class="question-box" style="font-size:0.98rem;">
+          Aguardando o professor sortear a primeira pergunta...
+        </div>
+        <p style="font-size:0.88rem; color:#475569; margin:0;">
+          Toque na resposta correspondente. Use <strong>Ampliar</strong> para ver detalhes das figuras.
+        </p>
+        <div id="bingo-grid" class="bingo-grid"></div>
+      </div>
+    </div>
+
+    <!-- TELA DO PROFESSOR -->
+    <div id="prof-view" class="hidden">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div>
+            <h2 style="margin:0;">Painel do Professor — Bingo CQM</h2>
+            <small id="alunos-count" style="color:#475569;">Alunos conectados: 0 / 40</small>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btn-sortear">Sortear Próxima Pergunta</button>
+            <button id="btn-toggle-pergunta" class="secondary">Alternar Pergunta no Celular</button>
+            <button id="btn-zerar" class="danger">Zerar Sala</button>
+          </div>
+        </div>
+        <div id="current-question-area" class="question-box">
+          Clique em "Sortear Próxima Pergunta" para começar!
+        </div>
+        <div id="draw-counter" style="font-size:0.9rem; color:#475569;"></div>
+      </div>
+
+      <div class="card">
+        <h3>Radar da Turma em Tempo Real (até 40 alunos)</h3>
+        <div id="students-leaderboard">
+          <p style="color:#64748b;">Aguardando alunos entrarem na sala...</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL ZOOM -->
+  <div id="zoom-modal" class="modal hidden">
+    <div class="modal-content" id="zoom-modal-box">
+      <div id="zoom-caption" style="font-weight:700; margin-bottom:8px;"></div>
+      <img id="zoom-img" src="" alt="Ampliação" />
+      <div style="margin-top:10px;"><button id="btn-fechar-zoom">Fechar</button></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, set, get, update, onValue, remove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const FIREBASE_URL = "https://bingo-cqm-default-rtdb.firebaseio.com";
+    const MAX_ALUNOS = 40;
+
+    // Padrão exato enviado: ./imgs_perguntas/qX_pergunta.PNG e ./imgs_respostas/qX_resposta.JPG
+    // Caso algum arquivo tenha extensão diferente (.png/.jpg), o navegador tenta automaticamente as alternativas.
+    const BANCO_QUESTOES = [
+      { id: "q1", p: "Meio seletivo e diferencial utilizado para avaliação de presença de Escherichia coli", pImg: "./imgs_perguntas/q1_pergunta.PNG", r: "Ágar MacConkey", rImg: "./imgs_respostas/q1_resposta.JPG" },
+      { id: "q2", p: "Meio utilizado para avaliação da presença de Pseudomonas aeruginosa", pImg: "./imgs_perguntas/q2_pergunta.PNG", r: "Ágar Cetrimida", rImg: "./imgs_respostas/q2_resposta.JPG" },
+      { id: "q3", p: "Meio seletivo e diferencial utilizado para avaliação de presença de Staphylococcus aureus", pImg: "./imgs_perguntas/q3_pergunta.PNG", r: "Ágar Sal-Manitol", rImg: "./imgs_respostas/q3_resposta.JPG" },
+      { id: "q4", p: "Meio seletivo e diferencial utilizado para avaliação de presença de Salmonella sp.", pImg: "./imgs_perguntas/q4_pergunta.PNG", r: "Ágar XLD", rImg: "./imgs_respostas/q4_resposta.JPG" },
+      { id: "q5", p: "Meio seletivo utilizado para avaliação de presença de Candida albicans", pImg: "./imgs_perguntas/q5_pergunta.PNG", r: "Ágar Sabouraud / Nickerson", rImg: "./imgs_respostas/q5_resposta.JPG" },
+      { id: "q6", p: "Meio utilizado para avaliação de presença de Clostridium sulfito-redutores", pImg: "./imgs_perguntas/q6_pergunta.PNG", r: "Meio reforçado / Ágar Colúmbia", rImg: "./imgs_respostas/q6_resposta.JPG" },
+      { id: "q7", p: "Meio seletivo e diferencial utilizado para bactérias Gram-negativas bile-tolerantes", pImg: "./imgs_perguntas/q7_pergunta.PNG", r: "Ágar Vermelho-Neutro Bile Glicose", rImg: "./imgs_respostas/q7_resposta.JPG" },
+      { id: "q8", p: "Meio enriquecido utilizado para contagem de bactérias aeróbias", pImg: "./imgs_perguntas/q8_pergunta.PNG", r: "Ágar Caseína Soja", rImg: "./imgs_respostas/q8_resposta.JPG" },
+      { id: "q9", p: "Meio enriquecido utilizado para crescimento de fungos", pImg: "./imgs_perguntas/q9_pergunta.PNG", r: "Ágar Sabouraud", rImg: "./imgs_respostas/q9_resposta.JPG" },
+      { id: "q10", p: "Carboidrato presente no Ágar Sal-Manitol que diferencia S. aureus e S. epidermidis", pImg: "./imgs_perguntas/q10_pergunta.PNG", r: "D-manitol", rImg: "./imgs_respostas/q10_resposta.JPG" },
+      { id: "q11", p: "Componente do Ágar Cetrimida que inibe Gram-positivas e algumas Gram-negativas", pImg: "./imgs_perguntas/q11_pergunta.PNG", r: "Cetrimida", rImg: "./imgs_respostas/q11_resposta.JPG" },
+      { id: "q12", p: "Componentes do Ágar Cetrimida que induzem a produção de pigmentos", pImg: "./imgs_perguntas/q12_pergunta.PNG", r: "Cloreto de magnésio e sulfato dipotássico", rImg: "./imgs_respostas/q12_resposta.JPG" },
+      { id: "q13", p: "Pigmento produzido por P. aeruginosa em meio recomendado para sua pesquisa", pImg: "./imgs_perguntas/q13_pergunta.PNG", r: "Piocianina", rImg: "./imgs_respostas/q13_resposta.JPG" },
+      { id: "q14", p: "Micro-organismo indicador de contaminação de origem humana", pImg: "./imgs_perguntas/q14_pergunta.PNG", r: "Escherichia coli", rImg: "./imgs_respostas/q14_resposta.JPG" },
+      { id: "q15", p: "Carboidrato do Ágar MacConkey que resulta em colônias vermelhas de E. coli", pImg: "./imgs_perguntas/q15_pergunta.PNG", r: "Lactose", rImg: "./imgs_respostas/q15_resposta.JPG" },
+      { id: "q16", p: "Componentes do Ágar MacConkey que impedem o crescimento de Gram-positivas", pImg: "./imgs_perguntas/q16_pergunta.PNG", r: "Sais biliares e cristal violeta", rImg: "./imgs_respostas/q16_resposta.JPG" },
+      { id: "q17", p: "Micro-organismo cuja pesquisa é realizada em condições de anaerobiose", pImg: "./imgs_perguntas/q17_pergunta.PNG", r: "Clostridium", rImg: "./imgs_respostas/q17_resposta.JPG" },
+      { id: "q18", p: "Caldo utilizado para preparo da amostra com objetivo de inativar conservantes", pImg: "./imgs_perguntas/q18_pergunta.PNG", r: "Caldo Dey-Engley", rImg: "./imgs_respostas/q18_resposta.JPG" },
+      { id: "q19", p: "Metodologia para contagem de mesofílicos com possibilidade de grandes volumes", pImg: "./imgs_perguntas/q19_pergunta.PNG", r: "Membrana filtrante", rImg: "./imgs_respostas/q19_resposta.JPG" },
+      { id: "q20", p: "Componente presente no Ágar XLD que inibe o crescimento de Gram-positivas", pImg: "./imgs_perguntas/q20_pergunta.PNG", r: "Desoxicolato de sódio", rImg: "./imgs_respostas/q20_resposta.JPG" },
+      { id: "q21", p: "Metodologia de contagem que permite verter o meio sobre a amostra", pImg: "./imgs_perguntas/q21_pergunta.PNG", r: "Semeadura em profundidade", rImg: "./imgs_respostas/q21_resposta.JPG" },
+      { id: "q22", p: "Metodologia de contagem onde a amostra é semeada sobre o meio de cultivo", pImg: "./imgs_perguntas/q22_pergunta.PNG", r: "Semeadura em superfície", rImg: "./imgs_respostas/q22_resposta.JPG" },
+      { id: "q23", p: "Caso Yuri (RDC 752/2022) — quantidade de fungos na amostra", pImg: "./imgs_perguntas/q23_pergunta.PNG", r: "227 UFC/g", rImg: "./imgs_respostas/q23_resposta.JPG" },
+      { id: "q24", p: "Caso Valentina — provável quantidade de bactérias (NMP: 3, 2, 3)", pImg: "./imgs_perguntas/q24_pergunta.PNG", r: "Tabela NMP", rImg: "./imgs_respostas/q24_resposta.JPG" },
+      { id: "q25", p: "Medicamento não estéril sem conservante precisa de inativador de conservante?", pImg: "./imgs_perguntas/q25_pergunta.PNG", r: "Não", rImg: "./imgs_respostas/q25_resposta.JPG" },
+      { id: "q26", p: "Caso Enzo — ensaios para dipirona monoidratada 50 mg/mL solução oral", pImg: "./imgs_perguntas/q26_pergunta.PNG", r: "Limites — Oral aquoso", rImg: "./imgs_respostas/q26_resposta.JPG" },
+      { id: "q27", p: "Caso Karina — quantidade de UFC bacterianas", pImg: "./imgs_perguntas/q27_pergunta.PNG", r: "23.125 UFC/g", rImg: "./imgs_respostas/q27_resposta.JPG" },
+      { id: "q28", p: "Caso Diogo — ensaios microbiológicos para medicamento inalatório", pImg: "./imgs_perguntas/q28_pergunta.PNG", r: "Limites — Inalatórios", rImg: "./imgs_respostas/q28_resposta.JPG" },
+      { id: "q29", p: "Um medicamento não estéril precisa passar por Controle de Qualidade Microbiológico?", pImg: "./imgs_perguntas/q29_pergunta.PNG", r: "Sim (Mapa mental)", rImg: "./imgs_respostas/q29_resposta.JPG" },
+      { id: "q30", p: "Caso Valentina — ensaios para gel de peróxido de benzoíla 50 mg/g tópico", pImg: "./imgs_perguntas/q30_pergunta.PNG", r: "Limites — Tópico", rImg: "./imgs_respostas/q30_resposta.JPG" }
+    ];
+
+    const app = initializeApp({ databaseURL: FIREBASE_URL });
+    const db = getDatabase(app);
+
+    const isProf = new URLSearchParams(window.location.search).get("prof") === "1";
+    let drawnIds = [];
+    let currentQuestionId = null;
+    let showQuestionToStudents = true;
+    let totalAlunosConectados = 0;
+    let currentStudentId = localStorage.getItem("bingo_cqm_student_id");
+    let studentCard = [];
+    let studentMarked = [];
+
+    // Fallback automático caso um arquivo esteja salvo como .png, .PNG, .jpg ou .JPG
+    function configurarFallbackImagem(imgEl, originalSrc) {
+      const base = originalSrc.replace(/\.(png|jpg|jpeg)$/i, "");
+      const tentativas = [originalSrc, `${base}.JPG`, `${base}.PNG`, `${base}.jpg`, `${base}.png`];
+      let idx = 0;
+      imgEl.onerror = () => {
+        idx += 1;
+        while (idx < tentativas.length && tentativas[idx] === imgEl.getAttribute("src")) {
+          idx += 1;
+        }
+        if (idx < tentativas.length) {
+          imgEl.src = tentativas[idx];
+        } else {
+          imgEl.style.display = "none";
+        }
+      };
+    }
+
+    function abrirZoom(src, caption) {
+      if (!src) return;
+      const zoomImg = document.getElementById("zoom-img");
+      zoomImg.style.display = "inline-block";
+      zoomImg.src = src;
+      configurarFallbackImagem(zoomImg, src);
+      document.getElementById("zoom-caption").textContent = caption || "";
+      document.getElementById("zoom-modal").classList.remove("hidden");
+    }
+
+    function fecharZoom() {
+      document.getElementById("zoom-modal").classList.add("hidden");
+    }
+
+    document.getElementById("zoom-modal").addEventListener("click", fecharZoom);
+    document.getElementById("zoom-modal-box").addEventListener("click", (e) => e.stopPropagation());
+    document.getElementById("btn-fechar-zoom").addEventListener("click", fecharZoom);
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      setTimeout(() => t.classList.add("hidden"), 2800);
+    }
+
+    function renderAlunoBannerPergunta() {
+      const el = document.getElementById("student-question-banner");
+      if (!el) return;
+      el.innerHTML = "";
+
+      if (!showQuestionToStudents) {
+        el.textContent = "Pergunta exibida no projetor da sala.";
+        return;
+      }
+
+      const qObj = BANCO_QUESTOES.find(q => q.id === currentQuestionId);
+      if (!qObj) {
+        el.textContent = "Aguardando o professor sortear a primeira pergunta...";
+        return;
+      }
+
+      const label = document.createElement("div");
+      label.style.cssText = "font-size:0.8rem;color:#475569;margin-bottom:4px;";
+      label.textContent = "PERGUNTA ATUAL:";
+      el.appendChild(label);
+
+      const texto = document.createElement("div");
+      texto.textContent = qObj.p;
+      el.appendChild(texto);
+
+      if (qObj.pImg) {
+        const wrap = document.createElement("div");
+        const img = document.createElement("img");
+        img.src = qObj.pImg;
+        img.alt = "Pergunta";
+        img.style.cssText = "max-height:150px;object-fit:contain;border-radius:8px;background:#fff;padding:4px;margin-top:8px;cursor:zoom-in;";
+        configurarFallbackImagem(img, qObj.pImg);
+        img.addEventListener("click", () => abrirZoom(img.currentSrc || qObj.pImg, qObj.p));
+        wrap.appendChild(img);
+        el.appendChild(wrap);
+      }
+    }
+
+    onValue(ref(db, "sala/sorteadas"), (snap) => {
+      const val = snap.val();
+      drawnIds = val ? Object.keys(val) : [];
+      if (isProf) {
+        document.getElementById("draw-counter").textContent =
+          `Perguntas sorteadas: ${drawnIds.length} de ${BANCO_QUESTOES.length}`;
+      }
+    });
+
+    onValue(ref(db, "sala/mostrarPerguntaAluno"), (snap) => {
+      showQuestionToStudents = snap.val() !== false;
+      renderAlunoBannerPergunta();
+    });
+
+    onValue(ref(db, "sala/atual"), (snap) => {
+      currentQuestionId = snap.val();
+      renderAlunoBannerPergunta();
+
+      if (isProf) {
+        const area = document.getElementById("current-question-area");
+        area.innerHTML = "";
+        const qObj = BANCO_QUESTOES.find(q => q.id === currentQuestionId);
+        if (!qObj) {
+          area.textContent = 'Clique em "Sortear Próxima Pergunta" para começar!';
+          return;
+        }
+
+        const header = document.createElement("div");
+        header.style.cssText = "font-size:0.82rem;color:#475569;margin-bottom:4px;";
+        header.textContent = `PERGUNTA SORTEADA (${qObj.id.toUpperCase()}):`;
+        area.appendChild(header);
+
+        const pText = document.createElement("div");
+        pText.textContent = qObj.p;
+        area.appendChild(pText);
+
+        const imgsWrap = document.createElement("div");
+        imgsWrap.style.cssText = "display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-top:8px;";
+
+        if (qObj.pImg) {
+          const pImg = document.createElement("img");
+          pImg.src = qObj.pImg;
+          pImg.alt = "Slide Pergunta";
+          configurarFallbackImagem(pImg, qObj.pImg);
+          pImg.addEventListener("click", () => abrirZoom(pImg.currentSrc || qObj.pImg, qObj.p));
+          imgsWrap.appendChild(pImg);
+        }
+
+        if (qObj.rImg) {
+          const rImg = document.createElement("img");
+          rImg.src = qObj.rImg;
+          rImg.alt = "Slide Resposta";
+          rImg.style.maxHeight = "150px";
+          configurarFallbackImagem(rImg, qObj.rImg);
+          rImg.addEventListener("click", () => abrirZoom(rImg.currentSrc || qObj.rImg, qObj.r));
+          imgsWrap.appendChild(rImg);
+        }
+
+        area.appendChild(imgsWrap);
+
+        const gab = document.createElement("div");
+        gab.style.cssText = "font-size:0.95rem;color:#0d9488;margin-top:10px;";
+        gab.textContent = `Gabarito: ${qObj.r}`;
+        area.appendChild(gab);
+      }
+    });
+
+    onValue(ref(db, "alunos"), (snap) => {
+      const alunos = snap.val() || {};
+      totalAlunosConectados = Object.keys(alunos).length;
+
+      if (isProf) {
+        document.getElementById("alunos-count").textContent =
+          `Alunos conectados: ${totalAlunosConectados} / ${MAX_ALUNOS}`;
+
+        const container = document.getElementById("students-leaderboard");
+        if (totalAlunosConectados === 0) {
+          container.innerHTML = `<p style="color:#64748b;">Aguardando alunos entrarem na sala...</p>`;
+          return;
+        }
+
+        const lista = Object.values(alunos).map(data => {
+          const card = data.cartela || [];
+          const marked = data.marcadas || [];
+          const faltamIds = card.filter(cid => !marked.includes(cid));
+          const faltamItens = faltamIds.map(cid => BANCO_QUESTOES.find(q => q.id === cid) || { r: cid });
+          return { nome: data.nome, faltamCount: faltamIds.length, faltamItens };
+        }).sort((a, b) => a.faltamCount - b.faltamCount);
+
+        container.innerHTML = "";
+        lista.forEach(al => {
+          const row = document.createElement("div");
+          row.className = "student-row";
+
+          const left = document.createElement("div");
+          const nomeEl = document.createElement("div");
+          nomeEl.style.fontWeight = "700";
+          nomeEl.textContent = al.nome;
+          left.appendChild(nomeEl);
+
+          const missEl = document.createElement("div");
+          missEl.className = "missing-list";
+          if (al.faltamCount === 0) {
+            missEl.textContent = "Cartela completa!";
+          } else {
+            const strong = document.createElement("strong");
+            strong.textContent = "Esperando: ";
+            missEl.appendChild(strong);
+
+            al.faltamItens.forEach(it => {
+              const span = document.createElement("span");
+              span.style.marginRight = "10px";
+              if (it.rImg) {
+                const thumb = document.createElement("img");
+                thumb.src = it.rImg;
+                thumb.className = "missing-thumb";
+                configurarFallbackImagem(thumb, it.rImg);
+                span.appendChild(thumb);
+              }
+              span.appendChild(document.createTextNode(it.r || "Figura"));
+              missEl.appendChild(span);
+            });
+          }
+          left.appendChild(missEl);
+
+          const badge = document.createElement("span");
+          if (al.faltamCount === 0) {
+            badge.className = "badge badge-win";
+            badge.textContent = "BINGO! 🏆";
+          } else if (al.faltamCount === 1) {
+            badge.className = "badge badge-1";
+            badge.textContent = "POR 1 PEDRA! 🔥";
+          } else {
+            badge.className = "badge badge-normal";
+            badge.textContent = `Faltam ${al.faltamCount}`;
+          }
+
+          row.appendChild(left);
+          row.appendChild(badge);
+          container.appendChild(row);
+        });
+      } else {
+        const vagasEl = document.getElementById("vagas-info");
+        if (vagasEl) {
+          vagasEl.textContent = `Vagas ocupadas: ${totalAlunosConectados} / ${MAX_ALUNOS}`;
+        }
+        // Se o professor zerou a sala enquanto o aluno estava conectado, volta para o login
+        if (currentStudentId && !alunos[currentStudentId]) {
+          localStorage.removeItem("bingo_cqm_student_id");
+          currentStudentId = null;
+          document.getElementById("board-box").classList.add("hidden");
+          document.getElementById("login-box").classList.remove("hidden");
+        }
+      }
+    });
+
+    if (isProf) {
+      document.getElementById("prof-view").classList.remove("hidden");
+
+      document.getElementById("btn-sortear").addEventListener("click", async () => {
+        const disponiveis = BANCO_QUESTOES.filter(q => !drawnIds.includes(q.id));
+        if (!disponiveis.length) return showToast("Todas as perguntas já foram sorteadas!");
+        const sorteada = disponiveis[Math.floor(Math.random() * disponiveis.length)];
+        await update(ref(db, "sala"), { atual: sorteada.id, [`sorteadas/${sorteada.id}`]: true });
+      });
+
+      document.getElementById("btn-toggle-pergunta").addEventListener("click", async () => {
+        await update(ref(db, "sala"), { mostrarPerguntaAluno: !showQuestionToStudents });
+        showToast(!showQuestionToStudents ? "Pergunta visível no celular" : "Pergunta oculta no celular");
+      });
+
+      document.getElementById("btn-zerar").addEventListener("click", async () => {
+        if (!confirm("Apagar todas as cartelas e sorteios da turma?")) return;
+        await remove(ref(db, "sala"));
+        await remove(ref(db, "alunos"));
+        showToast("Sala reiniciada.");
+      });
+    } else {
+      document.getElementById("student-view").classList.remove("hidden");
+      if (currentStudentId) carregarAluno(currentStudentId);
+
+      document.getElementById("btn-entrar").addEventListener("click", async () => {
+        const nome = document.getElementById("student-name").value.trim();
+        if (!nome) return showToast("Digite seu nome completo.");
+        if (totalAlunosConectados >= MAX_ALUNOS) {
+          return showToast(`Limite de ${MAX_ALUNOS} alunos atingido.`);
+        }
+        const id = "aluno_" + Date.now() + "_" + Math.floor(Math.random() * 1000);
+        const cardIds = [...BANCO_QUESTOES].sort(() => Math.random() - 0.5).slice(0, 9).map(q => q.id);
+        await set(ref(db, `alunos/${id}`), { nome, cartela: cardIds, marcadas: [] });
+        localStorage.setItem("bingo_cqm_student_id", id);
+        currentStudentId = id;
+        carregarAluno(id);
+      });
+
+      async function carregarAluno(id) {
+        const snap = await get(ref(db, `alunos/${id}`));
+        if (!snap.exists()) {
+          localStorage.removeItem("bingo_cqm_student_id");
+          currentStudentId = null;
+          document.getElementById("board-box").classList.add("hidden");
+          document.getElementById("login-box").classList.remove("hidden");
+          return;
+        }
+        const data = snap.val();
+        studentCard = data.cartela || [];
+        studentMarked = data.marcadas || [];
+        document.getElementById("login-box").classList.add("hidden");
+        document.getElementById("board-box").classList.remove("hidden");
+        document.getElementById("display-student-name").textContent = data.nome;
+        renderizarCartela();
+      }
+
+      function renderizarCartela() {
+        const grid = document.getElementById("bingo-grid");
+        grid.innerHTML = "";
+        studentCard.forEach(qId => {
+          const item = BANCO_QUESTOES.find(q => q.id === qId) || { r: qId };
+          const marked = studentMarked.includes(qId);
+          const div = document.createElement("div");
+          div.className = "cell" + (marked ? " marked" : "");
+
+          if (item.rImg) {
+            const img = document.createElement("img");
+            img.src = item.rImg;
+            img.alt = item.r || "Figura";
+            configurarFallbackImagem(img, item.rImg);
+            div.appendChild(img);
+
+            const zoom = document.createElement("span");
+            zoom.className = "zoom-btn";
+            zoom.textContent = "Ampliar";
+            zoom.addEventListener("click", (e) => {
+              e.stopPropagation();
+              abrirZoom(img.currentSrc || item.rImg, item.r);
+            });
+            div.appendChild(zoom);
+
+            if (item.r) {
+              const cap = document.createElement("div");
+              cap.className = "cell-caption";
+              cap.textContent = item.r;
+              div.appendChild(cap);
+            }
+          } else {
+            div.textContent = item.r;
+          }
+
+          div.addEventListener("click", () => clicarCelula(qId));
+          grid.appendChild(div);
+        });
+
+        const faltam = studentCard.length - studentMarked.length;
+        const st = document.getElementById("student-status");
+        if (faltam === 0) {
+          st.textContent = "BINGO! 🏆";
+          st.className = "badge badge-win";
+        } else if (faltam === 1) {
+          st.textContent = "Por 1 pedra!";
+          st.className = "badge badge-1";
+        } else {
+          st.textContent = `Faltam ${faltam}`;
+          st.className = "badge badge-normal";
+        }
+      }
+
+      async function clicarCelula(qId) {
+        if (studentMarked.includes(qId)) return;
+        if (!drawnIds.includes(qId)) return showToast("Essa pergunta ainda não foi sorteada!");
+        studentMarked.push(qId);
+        await update(ref(db, `alunos/${currentStudentId}`), { marcadas: studentMarked });
+        renderizarCartela();
+        if (studentCard.length === studentMarked.length) showToast("BINGO! Avisado ao professor!");
+      }
+    }
+  </script>
+</body>
+</html>
